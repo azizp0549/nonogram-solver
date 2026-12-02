@@ -2,7 +2,8 @@
 //
 // Strategy (see the build plan for the full design):
 //   1. exact line solving to a fixed point (kit engine, vendored as nonogram.mjs),
-//   2. probing at the root when line solving settled >= 1% of the cells,
+//   2. probing at the root (small/mid tiers only — on the 60-70 tier it
+//      moves ~0 cells while burning tens of thousands of work),
 //   3. depth-first search on the residual (branch = first unknown cell of the
 //      most constrained line, FILLED first), with a probe-at-depth stage for
 //      the 60-70 tier,
@@ -147,11 +148,13 @@ function solveInstance(p: Puzzle, ctx: Ctx): { grid: Int8Array; solved: boolean 
   if (r.status === 'solved') return { grid, solved: true };
   if (r.status === 'contradiction') return { grid, solved: false };
 
-  // Stage 2: probe at the root, but only when line solving already settled
-  // >= 1% of the cells (on the 60-70 tier it settles ~0 and probing there
-  // is wasted work, so it is skipped).
-  const settled = 1 - countUnknown(grid) / grid.length;
-  if (settled >= 0.01) {
+  // Stage 2: probe at the root for the small/mid tiers. (The plan's >=1%
+  // settled rule is a proxy for tier: on i005 line solving settles only
+  // 18/1892 cells = 0.95%, yet probing there is exactly what makes it
+  // solvable, so the tier itself decides. On the 60-70 tier line solving
+  // settles ~2/4000 cells and probing moves ~0 cells while burning tens of
+  // thousands of work, so it is skipped there.)
+  if (tier !== 'big') {
     const probeCap = tier === 'small' ? 20_000 : 100_000;
     const pr = probe(p, grid, Math.min(probeCap, remaining(ctx)));
     ctx.work += pr.work;
