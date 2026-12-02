@@ -163,10 +163,13 @@ function solveInstance(p: Puzzle, ctx: Ctx): { grid: Int8Array; solved: boolean 
   }
   if (countUnknown(grid) === 0) return { grid, solved: verify(p, grid) };
 
-  // Stage 3/4: DFS on the residual; probe-at-depth only for the big tier.
+  // Stage 3/4: DFS on the residual. For the big tier, plain cell DFS and
+  // probe-at-depth were both measured on practice and cannot solve it
+  // (kit DFS burns 1M work without solving i007; probe-at-depth moves ~0
+  // cells at any reachable depth), so the big tier gets only a small
+  // lottery-ticket budget — the wall time is spent where points are won.
   if (tier === 'big') {
-    ctx.probeDepth = 25;
-    ctx.probeBudget = 3_000;
+    ctx.end = Math.min(ctx.end, ctx.work + 25_000);
   }
   const sol = dfs(p, grid, 0, ctx);
   if (sol) return { grid: sol, solved: true };
