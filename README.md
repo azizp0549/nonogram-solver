@@ -11,6 +11,11 @@ solves (work), never in wall-clock time; no `Date`, no `Math.random`.
 - `nonogram.mjs` — the kit's own solver module, verbatim with its header
   (MIT starter kit; the kit's line solver / prober / verifier).
 - `LICENSE` — MIT, committed by `makefun init`.
+- `.github/submit/` — submit/finish scripts for the GitHub Actions fallback
+  (login `--wait 840`, entry commit on branch `submission`, fresh agent
+  wallet + `.makefun/owner.json` generated in the runner).
+- `.github/workflows/submit.yml` — the submit/finish workflow (downloads the
+  make.fun CLI from the public kit tarball; no Surge pack needed).
 
 Build: `makefun init --competition nonogram-solver-01-run-20261202`
 (anchor: drand round 34469822, wallet

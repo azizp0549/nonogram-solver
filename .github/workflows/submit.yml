@@ -1,0 +1,151 @@
+# Submit the nonogram solver to make.fun via GitHub Actions.
+#
+# The entry is a PUBLIC GitHub repo: this workflow MUST live in that repo
+# (GITHUB_TOKEN can only push to the repo the workflow runs in).
+#
+# Install: in https://github.com/azizp0549/nonogram-solver, this file lives at
+# .github/workflows/submit.yml on main, with .github/submit/submit.sh and
+# .github/submit/finish.sh. Then Actions -> Run workflow.
+#
+# Two runs (the login approval is a human step in the middle):
+#   1. phase=submit -> runs submit.sh, prints the make.fun connect code/link.
+#      Relay the code to the owner; he approves it at the link signed in as
+#      @aznovzkapes (code valid 15 min; the run polls up to 14 min, --wait 840).
+#      If the run prints SUBMITTED, done.
+#   2. phase=finish -> only if run 1 ended WAITING_FOR_APPROVAL. Restores the
+#      saved state, completes the login, submits.
+#
+# The runner is ephemeral: wallet.json + state are saved as a workflow
+# artifact in BOTH runs. NEVER commit wallet.json, NEVER print it in logs.
+# It holds the entry's payout wallet: download the final artifact and store
+# wallet.json mode 600 on the VM.
+#
+# Differences from the spreadsheet pattern: no Surge pack — the make.fun CLI
+# comes from the public kit tarball, and the entry files come from the repo
+# checkout itself. Login uses --wait 840, not the 110 s default (the 110 s
+# wait timed out 9x on the game + spreadsheet submits).
+name: Submit to make.fun — Nonogram Solver
+
+"on":
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'submit = run submit.sh and print the connect code; finish = complete login and submit'
+        required: true
+        default: submit
+        type: choice
+        options:
+          - submit
+          - finish
+      repo_url:
+        description: 'Public GitHub entry repo URL'
+        required: true
+        default: 'https://github.com/azizp0549/nonogram-solver'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: makefun-nonogram-submit
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    if: ${{ inputs.phase == 'submit' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out entry repo
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Tool versions
+        run: |
+          node --version
+          git --version
+          gh --version
+
+      - name: Download kit (for the make.fun CLI)
+        run: |
+          curl -fsSL -o kit.tar.gz "https://make.fun/c/nonogram-solver-01-run-20261202/kit"
+          mkdir -p kit
+          tar xzf kit.tar.gz -C kit
+          find kit -name makefun.mjs -path '*cli*'
+
+      - name: Prepare submit pack
+        run: |
+          mkdir -p .github/submit/kit-cli .github/submit/repo-files
+          cp "$(find kit -name makefun.mjs -path '*cli*' | head -1)" "$(find kit -name site.json -path '*cli*' | head -1)" .github/submit/kit-cli/
+          cp main.ts nonogram.mjs LICENSE .github/submit/repo-files/
+          ls -la .github/submit/kit-cli .github/submit/repo-files
+
+      - name: Configure git to push via gh (GITHUB_TOKEN)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          gh auth status
+
+      - name: Run submit.sh (prints the make.fun connect code)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd .github/submit
+          bash submit.sh "${{ inputs.repo_url }}"
+
+      - name: Collect login credentials if present (never printed)
+        if: always()
+        run: |
+          cd .github/submit
+          if [ -f ~/.makefun/credentials ]; then cp ~/.makefun/credentials ./makefun-credentials; chmod 600 ./makefun-credentials; fi
+          ls -la
+
+      - name: Save wallet + state as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nonogram-submit-state
+          path: .github/submit/
+          include-hidden-files: true
+          retention-days: 7
+
+  finish:
+    if: ${{ inputs.phase == 'finish' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Restore submit state
+        uses: actions/download-artifact@v4
+        with:
+          name: nonogram-submit-state
+          path: .github/submit
+
+      - name: Run finish.sh (completes login and submits)
+        run: |
+          cd .github/submit
+          bash finish.sh
+
+      - name: Collect login credentials if present (never printed)
+        if: always()
+        run: |
+          cd .github/submit
+          if [ -f ~/.makefun/credentials ]; then cp ~/.makefun/credentials ./makefun-credentials; chmod 600 ./makefun-credentials; fi
+          ls -la
+
+      - name: Save final wallet + credentials as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nonogram-final-state
+          path: .github/submit/
+          include-hidden-files: true
+          retention-days: 30
