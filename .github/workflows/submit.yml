@@ -149,3 +149,5 @@ jobs:
           path: .github/submit/
           include-hidden-files: true
           retention-days: 30
+
+# workflow-discovery refresh
